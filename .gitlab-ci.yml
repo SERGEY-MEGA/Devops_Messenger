@@ -22,20 +22,30 @@ build-images:
     - name: docker:27.0.3-dind
       alias: docker
       command:
-        - "--insecure-registry=${CI_REGISTRY}"
+        - "--insecure-registry=${CI_SERVER_HOST}:${CI_SERVER_PORT}"
+        - "--host=tcp://0.0.0.0:2375"
+        - "--host=unix:///tmp/docker.sock"
   script:
     - export DOCKER_HOST="tcp://docker:2375"
     - export DOCKER_TLS_CERTDIR=""
-    - echo "CI_REGISTRY_IMAGE=$CI_REGISTRY_IMAGE"
-    - echo "CI_REGISTRY=$CI_REGISTRY"
+    - REGISTRY_HOST="${CI_REGISTRY}"
+    - if [ -z "$REGISTRY_HOST" ]; then REGISTRY_HOST="${CI_SERVER_HOST}${CI_SERVER_PORT:+:$CI_SERVER_PORT}"; fi
+    - REGISTRY_IMAGE="${CI_REGISTRY_IMAGE}"
+    - if [ -z "$REGISTRY_IMAGE" ]; then REGISTRY_IMAGE="${REGISTRY_HOST}/${CI_PROJECT_PATH}"; fi
+    - REGISTRY_USER="${CI_REGISTRY_USER}"
+    - if [ -z "$REGISTRY_USER" ]; then REGISTRY_USER="gitlab-ci-token"; fi
+    - REGISTRY_PASSWORD="${CI_REGISTRY_PASSWORD}"
+    - if [ -z "$REGISTRY_PASSWORD" ]; then REGISTRY_PASSWORD="$CI_JOB_TOKEN"; fi
+    - echo "REGISTRY_HOST=$REGISTRY_HOST"
+    - echo "REGISTRY_IMAGE=$REGISTRY_IMAGE"
     - echo "CI_COMMIT_SHA=$CI_COMMIT_SHA"
-    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - docker login -u "$REGISTRY_USER" -p "$REGISTRY_PASSWORD" "$REGISTRY_HOST"
     # Backend image
-    - docker build -t "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA" -f backend/Dockerfile backend
-    - docker push "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA"
+    - docker build -t "$REGISTRY_IMAGE/backend:$CI_COMMIT_SHA" -f backend/Dockerfile backend
+    - docker push "$REGISTRY_IMAGE/backend:$CI_COMMIT_SHA"
     # Frontend image
-    - docker build -t "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA" -f frontend/Dockerfile frontend
-    - docker push "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA"
+    - docker build -t "$REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA" -f frontend/Dockerfile frontend
+    - docker push "$REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA"
 
 deploy:
   stage: deploy
@@ -43,7 +53,15 @@ deploy:
     - docker
   image: lachlanevenson/k8s-helm:v3.14.4
   script:
-    - helm upgrade --install messenger ./helm -n "$NAMESPACE" --create-namespace --wait --timeout 300s --set backend.image.repository="$CI_REGISTRY_IMAGE/backend" --set backend.image.tag="$CI_COMMIT_SHA" --set frontend.image.repository="$CI_REGISTRY_IMAGE/frontend" --set frontend.image.tag="$CI_COMMIT_SHA" --set registry.server="$CI_REGISTRY" --set registry.user="$CI_REGISTRY_USER" --set registry.password="$CI_REGISTRY_PASSWORD"
+    - REGISTRY_HOST="${CI_REGISTRY}"
+    - if [ -z "$REGISTRY_HOST" ]; then REGISTRY_HOST="${CI_SERVER_HOST}${CI_SERVER_PORT:+:$CI_SERVER_PORT}"; fi
+    - REGISTRY_IMAGE="${CI_REGISTRY_IMAGE}"
+    - if [ -z "$REGISTRY_IMAGE" ]; then REGISTRY_IMAGE="${REGISTRY_HOST}/${CI_PROJECT_PATH}"; fi
+    - REGISTRY_USER="${CI_REGISTRY_USER}"
+    - if [ -z "$REGISTRY_USER" ]; then REGISTRY_USER="gitlab-ci-token"; fi
+    - REGISTRY_PASSWORD="${CI_REGISTRY_PASSWORD}"
+    - if [ -z "$REGISTRY_PASSWORD" ]; then REGISTRY_PASSWORD="$CI_JOB_TOKEN"; fi
+    - helm upgrade --install messenger ./helm -n "$NAMESPACE" --create-namespace --wait --timeout 300s --set backend.image.repository="$REGISTRY_IMAGE/backend" --set backend.image.tag="$CI_COMMIT_SHA" --set frontend.image.repository="$REGISTRY_IMAGE/frontend" --set frontend.image.tag="$CI_COMMIT_SHA" --set registry.server="$REGISTRY_HOST" --set registry.user="$REGISTRY_USER" --set registry.password="$REGISTRY_PASSWORD"
     - kubectl get pods -n "$NAMESPACE"
     - kubectl get svc -n "$NAMESPACE"
 
