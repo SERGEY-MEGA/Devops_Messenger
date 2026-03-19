@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: messenger-backend-config
+  namespace: {{ .Values.namespace }}
+data:
+  appGreeting: {{ .Values.backend.config.appGreeting | quote }}
+

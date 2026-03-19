@@ -19,7 +19,10 @@ def read_health() -> dict:
 
 @app.get("/messages")
 def read_messages() -> list[dict]:
-    return [{"text": "hello"}]
+    import os
+
+    greeting = os.getenv("APP_GREETING", "hello")
+    return [{"text": greeting}]
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ metadata:
   labels:
     app: messenger-backend
 spec:
-  replicas: {{ .Values.replicaCount }}
+  replicas: {{ .Values.backend.replicas }}
   selector:
     matchLabels:
       app: messenger-backend
@@ -15,10 +15,44 @@ spec:
       labels:
         app: messenger-backend
     spec:
+      imagePullSecrets:
+        - name: {{ .Values.registry.secretName }}
       containers:
         - name: messenger-backend
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
           ports:
             - containerPort: 8000
+          env:
+            - name: APP_GREETING
+              valueFrom:
+                configMapKeyRef:
+                  name: messenger-backend-config
+                  key: appGreeting
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: messenger-frontend
+  namespace: {{ .Values.namespace }}
+  labels:
+    app: messenger-frontend
+spec:
+  replicas: {{ .Values.frontend.replicas }}
+  selector:
+    matchLabels:
+      app: messenger-frontend
+  template:
+    metadata:
+      labels:
+        app: messenger-frontend
+    spec:
+      imagePullSecrets:
+        - name: {{ .Values.registry.secretName }}
+      containers:
+        - name: messenger-frontend
+          image: "{{ .Values.frontend.image.repository }}:{{ .Values.frontend.image.tag }}"
+          imagePullPolicy: {{ .Values.frontend.image.pullPolicy }}
+          ports:
+            - containerPort: 3000
 

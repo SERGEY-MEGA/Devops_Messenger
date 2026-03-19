@@ -3,6 +3,15 @@ stages:
   - build
   - deploy
 
+variables:
+  NAMESPACE: "messenger"
+
+  # Declared explicitly for the assignment (GitLab provides these values by default).
+  CI_REGISTRY: "$CI_REGISTRY"
+  CI_REGISTRY_IMAGE: "$CI_REGISTRY_IMAGE"
+  CI_REGISTRY_USER: "$CI_REGISTRY_USER"
+  CI_REGISTRY_PASSWORD: "$CI_REGISTRY_PASSWORD"
+
 prebuild:
   stage: prebuild
   tags:
@@ -10,20 +19,36 @@ prebuild:
   script:
     - echo "prepare"
 
-build-backend:
+build-images:
   stage: build
   tags:
     - docker
   image: docker:latest
   script:
-    - echo "building backend image"
-    - docker build -t messenger-backend ./backend
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+
+    # Backend image
+    - docker build -t "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA" -f backend/Dockerfile backend
+    - docker push "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA"
+
+    # Frontend image
+    - docker build -t "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA" -f frontend/Dockerfile frontend
+    - docker push "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA"
 
 deploy:
   stage: deploy
   tags:
     - docker
-  image: alpine:3.19
+  image: lachlanevenson/k8s-helm:v3.14.4
   script:
-    - if command -v kubectl >/dev/null 2>&1; then kubectl apply -n messenger -f k8s/; else echo "deploy"; fi
+    - helm upgrade --install messenger ./helm -n "$NAMESPACE" --create-namespace --wait --timeout 300s
+      --set backend.image.repository="$CI_REGISTRY_IMAGE/backend"
+      --set backend.image.tag="$CI_COMMIT_SHA"
+      --set frontend.image.repository="$CI_REGISTRY_IMAGE/frontend"
+      --set frontend.image.tag="$CI_COMMIT_SHA"
+      --set registry.server="$CI_REGISTRY"
+      --set registry.user="$CI_REGISTRY_USER"
+      --set registry.password="$CI_REGISTRY_PASSWORD"
+    - kubectl get pods -n "$NAMESPACE"
+    - kubectl get svc -n "$NAMESPACE"
 

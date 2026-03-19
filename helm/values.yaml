@@ -1,16 +1,36 @@
 namespace: messenger
 
-replicaCount: 2
+backend:
+  replicas: 2
+  image:
+    repository: ""
+    tag: ""
+    pullPolicy: Always
+  service:
+    name: messenger-backend-service
+    type: NodePort
+    port: 8000
+    targetPort: 8000
+    nodePort: 30080
+  config:
+    appGreeting: "hello"
 
-image:
-  repository: messenger-backend
-  tag: "latest"
-  pullPolicy: IfNotPresent
+frontend:
+  replicas: 1
+  image:
+    repository: ""
+    tag: ""
+    pullPolicy: Always
+  service:
+    name: messenger-frontend-service
+    type: NodePort
+    port: 3000
+    targetPort: 3000
+    nodePort: 30030
 
-service:
-  name: messenger-service
-  type: NodePort
-  port: 80
-  targetPort: 8000
-  nodePort: 30080
+registry:
+  secretName: messenger-registry-secret
+  server: ""
+  user: ""
+  password: ""
 
