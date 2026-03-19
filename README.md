@@ -12,7 +12,7 @@
 
 - **stages**:
   - **prebuild**: простой шаг `echo "prepare"` для проверки пайплайна.
-  - **build**: job `build-backend` собирает Docker-образ `messenger-backend` из директории `backend` с помощью Docker-in-Docker.
+  - **build**: job `build-backend` собирает образ `messenger-backend` из каталога `backend` (`docker build ./backend`).
   - **deploy**: job `deploy` выполняет `kubectl apply -n messenger -f k8s/`, а если `kubectl` недоступен на runner'е, вместо этого выполняется `echo "deploy"` (безопасно для чужой инфраструктуры).
 
 Таким образом, пайплайн демонстрирует полный путь от сборки образа до деплоя в Kubernetes, но остаётся безопасным и изолированным.
@@ -22,13 +22,32 @@
 - Все Kubernetes-ресурсы изолированы в **namespace `messenger`**.
 - Все имена начинаются с префикса **`messenger-`**:
   - **Namespace**: `messenger`
-  - **Deployment**: `messenger-backend`
-  - **Service**: `messenger-service` (тип `NodePort`, порт `30080`).
-- Файлы манифестов:
-  - `k8s/namespace.yaml`
-  - `k8s/deployment.yaml`
-  - `k8s/service.yaml`
-- **Ingress не используется** — доступ возможен через NodePort (например, `NODE_IP:30080`).
+  - **Deployments**: `messenger-backend` (2 реплики), `messenger-frontend` (1 реплика)
+  - **Services (NodePort)**:
+    - `messenger-backend-service`: порт **8000** → `targetPort` **8000**, `nodePort` **30080**
+    - `messenger-frontend-service`: порт **3000** → `targetPort` **3000**, `nodePort` **30030**
+- Образы **локальные** (без registry): `messenger-backend`, `messenger-frontend` с **`imagePullPolicy: Never`** (после `docker build` на ноде).
+- **Frontend nginx** слушает **3000** и проксирует `/messages` и `/health` на сервис backend внутри кластера.
+- Файлы манифестов: `k8s/namespace.yaml`, `k8s/deployment.yaml`, `k8s/service.yaml`
+- **Ingress не используется** — доступ через NodePort (например, `http://NODE_IP:30080/health`, `http://NODE_IP:30030`).
+
+#### Деплой на сервер с Kubernetes (SSH)
+
+На сервере (пример: `ssh student@10.23.68.200 -p 3333`):
+
+```bash
+git clone http://10.23.68.200:10023/mega/messenger-app.git
+cd messenger-app && git checkout dev
+( cd backend && docker build -t messenger-backend . )
+( cd frontend && docker build -t messenger-frontend . )
+kubectl apply -f k8s/
+kubectl get pods -n messenger
+kubectl get svc -n messenger
+```
+
+Либо одной командой из репозитория: `bash scripts/deploy-server.sh`
+
+Проверка в браузере: **backend** `http://10.23.68.200:30080/health`, **frontend** `http://10.23.68.200:30030`.
 
 ### Helm (директория helm/)
 
@@ -69,8 +88,8 @@
 2. **Frontend (nginx)**:
    - Через Docker:
      - `docker build -t messenger-frontend ./frontend`
-     - `docker run --rm -p 8080:80 messenger-frontend`
-   - Открыть в браузере `http://localhost:8080` и нажать кнопку **Load messages** (при условии, что backend доступен по `/messages`, например через reverse-proxy или общий ingress/Service).
+     - `docker run --rm -p 3000:3000 messenger-frontend`
+   - Открыть `http://localhost:3000` (кнопка **Load messages** ходит на `/messages`; в Kubernetes nginx проксирует это на backend).
 
 3. **Kubernetes**:
    - Применить namespace и манифесты:
