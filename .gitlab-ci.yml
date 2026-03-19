@@ -19,7 +19,9 @@ build-images:
     - docker
   image: docker:latest
   script:
-    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - REGISTRY_HOST="${CI_REGISTRY_IMAGE%%/*}"
+    - echo "Registry host: $REGISTRY_HOST"
+    - echo "$CI_JOB_TOKEN" | docker login -u gitlab-ci-token --password-stdin "$REGISTRY_HOST"
 
     # Backend image
     - docker build -t "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA" -f backend/Dockerfile backend
@@ -40,9 +42,9 @@ deploy:
       --set backend.image.tag="$CI_COMMIT_SHA"
       --set frontend.image.repository="$CI_REGISTRY_IMAGE/frontend"
       --set frontend.image.tag="$CI_COMMIT_SHA"
-      --set registry.server="$CI_REGISTRY"
-      --set registry.user="$CI_REGISTRY_USER"
-      --set registry.password="$CI_REGISTRY_PASSWORD"
+      --set registry.server="${CI_REGISTRY_IMAGE%%/*}"
+      --set registry.user="gitlab-ci-token"
+      --set registry.password="$CI_JOB_TOKEN"
     - kubectl get pods -n "$NAMESPACE"
     - kubectl get svc -n "$NAMESPACE"
 
