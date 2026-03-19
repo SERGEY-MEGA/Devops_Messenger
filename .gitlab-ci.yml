@@ -17,23 +17,25 @@ build-images:
   stage: build
   tags:
     - docker
-  image: gcr.io/kaniko-project/executor:debug
-  entrypoint: [""]
+  image: docker:27.0.3
+  services:
+    - name: docker:27.0.3-dind
+      alias: docker
+      command:
+        - "--insecure-registry=${CI_REGISTRY}"
   script:
-    - mkdir -p /kaniko/.docker
+    - export DOCKER_HOST="tcp://docker:2375"
+    - export DOCKER_TLS_CERTDIR=""
     - echo "CI_REGISTRY_IMAGE=$CI_REGISTRY_IMAGE"
     - echo "CI_REGISTRY=$CI_REGISTRY"
     - echo "CI_COMMIT_SHA=$CI_COMMIT_SHA"
-    - if [ -n "$CI_REGISTRY_USER" ]; then echo "CI_REGISTRY_USER_set_yes"; else echo "CI_REGISTRY_USER_set_no"; fi
-    - AUTH_B64=$(printf '%s:%s' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d "\n")
-    - printf '{"auths":{"%s":{"username":"%s","password":"%s","auth":"%s"}}}' "$CI_REGISTRY" "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" "$AUTH_B64" > /kaniko/.docker/config.json
-    - ls -l /kaniko/.docker/config.json
-
-    # Backend
-    - /kaniko/executor --insecure --skip-tls-verify --context "$CI_PROJECT_DIR/backend" --dockerfile "$CI_PROJECT_DIR/backend/Dockerfile" --destination "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA"
-
-    # Frontend
-    - /kaniko/executor --insecure --skip-tls-verify --context "$CI_PROJECT_DIR/frontend" --dockerfile "$CI_PROJECT_DIR/frontend/Dockerfile" --destination "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA"
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    # Backend image
+    - docker build -t "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA" -f backend/Dockerfile backend
+    - docker push "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA"
+    # Frontend image
+    - docker build -t "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA" -f frontend/Dockerfile frontend
+    - docker push "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA"
 
 deploy:
   stage: deploy
