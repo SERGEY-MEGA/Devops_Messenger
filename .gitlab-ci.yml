@@ -23,9 +23,9 @@ build-images:
     - echo "CI_REGISTRY_IMAGE=$CI_REGISTRY_IMAGE"
     - echo "CI_REGISTRY=$CI_REGISTRY"
     - echo "CI_COMMIT_SHA=$CI_COMMIT_SHA"
-    - echo "CI_REGISTRY_USER set: $([ -n \"$CI_REGISTRY_USER\" ] && echo yes || echo no)"
-    - AUTH_B64="$(printf '%s:%s' \"$CI_REGISTRY_USER\" \"$CI_REGISTRY_PASSWORD\" | base64 | tr -d '\n')"
-    - printf '{"auths":{"%s":{"username":"%s","password":"%s","auth":"%s"}}}' \"$CI_REGISTRY\" \"$CI_REGISTRY_USER\" \"$CI_REGISTRY_PASSWORD\" \"$AUTH_B64\" > /kaniko/.docker/config.json
+    - if [ -n "$CI_REGISTRY_USER" ]; then echo "CI_REGISTRY_USER_set_yes"; else echo "CI_REGISTRY_USER_set_no"; fi
+    - AUTH_B64=$(printf '%s:%s' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d "\n")
+    - printf '{"auths":{"%s":{"username":"%s","password":"%s","auth":"%s"}}}' "$CI_REGISTRY" "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" "$AUTH_B64" > /kaniko/.docker/config.json
     - ls -l /kaniko/.docker/config.json
 
     # Backend
