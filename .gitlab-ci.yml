@@ -23,7 +23,7 @@ build-backend:
     - docker:dind
   script:
     - echo "building backend image"
-    - docker build -t messenger-backend ./backend
+    - docker build -t messenger-backend -f backend/Dockerfile .
 
 deploy:
   stage: deploy
