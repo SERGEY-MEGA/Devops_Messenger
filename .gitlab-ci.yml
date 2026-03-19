@@ -1,7 +1,6 @@
 stages:
   - prebuild
   - build
-  - push
   - deploy
 
 variables:
@@ -22,60 +21,28 @@ build-images:
   services:
     - name: docker:27.0.3-dind
       alias: docker
-      command:
-        - "--host=tcp://0.0.0.0:2375"
-        - "--tls=false"
   script:
     - export DOCKER_HOST="tcp://docker:2375"
     - export DOCKER_TLS_CERTDIR=""
     - for i in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
     - echo "CI_REGISTRY=${CI_REGISTRY:-<empty>}"
     - echo "CI_REGISTRY_IMAGE=${CI_REGISTRY_IMAGE:-<empty>}"
+    - PUSHED=false
     - docker build -t "messenger-backend:${CI_COMMIT_SHA}" -f backend/Dockerfile backend
     - docker build -t "messenger-frontend:${CI_COMMIT_SHA}" -f frontend/Dockerfile frontend
-    - docker save "messenger-backend:${CI_COMMIT_SHA}" | gzip > backend-image.tar.gz
-    - docker save "messenger-frontend:${CI_COMMIT_SHA}" | gzip > frontend-image.tar.gz
-  artifacts:
-    when: always
-    paths:
-      - backend-image.tar.gz
-      - frontend-image.tar.gz
-
-push-images:
-  stage: push
-  tags:
-    - docker
-  image: docker:27.0.3
-  services:
-    - name: docker:27.0.3-dind
-      alias: docker
-      command:
-        - "--host=tcp://0.0.0.0:2375"
-        - "--tls=false"
-  dependencies:
-    - build-images
-  script:
-    - export DOCKER_HOST="tcp://docker:2375"
-    - export DOCKER_TLS_CERTDIR=""
-    - for i in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
-    - PUSHED=false
-    - echo "CI_REGISTRY=${CI_REGISTRY:-<empty>}"
-    - echo "CI_REGISTRY_IMAGE=${CI_REGISTRY_IMAGE:-<empty>}"
     - |
       if [ -z "${CI_REGISTRY:-}" ] || [ -z "${CI_REGISTRY_IMAGE:-}" ] || [ -z "${CI_REGISTRY_USER:-}" ] || [ -z "${CI_REGISTRY_PASSWORD:-}" ]; then
-        echo "WARNING: Container Registry vars missing -> skip push."
+        echo "WARNING: CI container registry vars missing -> skip docker login/push."
       else
         echo "Attempt docker login to CI_REGISTRY..."
         if echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"; then
-          docker load -i backend-image.tar.gz
-          docker load -i frontend-image.tar.gz
           docker tag "messenger-backend:${CI_COMMIT_SHA}" "${CI_REGISTRY_IMAGE}/backend:${CI_COMMIT_SHA}"
           docker tag "messenger-frontend:${CI_COMMIT_SHA}" "${CI_REGISTRY_IMAGE}/frontend:${CI_COMMIT_SHA}"
           docker push "${CI_REGISTRY_IMAGE}/backend:${CI_COMMIT_SHA}"
           docker push "${CI_REGISTRY_IMAGE}/frontend:${CI_COMMIT_SHA}"
           PUSHED=true
         else
-          echo "WARNING: docker login failed (registry unavailable/HTTP-only). Skip push."
+          echo "WARNING: docker login failed -> skip docker push."
         fi
       fi
     - echo "PUSHED=${PUSHED}" > push.env
@@ -90,23 +57,9 @@ deploy:
     - docker
   image: lachlanevenson/k8s-helm:v3.14.4
   dependencies:
-    - push-images
+    - build-images
   script:
     - '[ -f push.env ] && . push.env || true'
     - echo "deploy: PUSHED=${PUSHED}"
-    - |
-      if [ "${PUSHED:-false}" != "true" ]; then
-        echo "WARNING: push not performed; skipping helm deploy."
-      else
-        helm upgrade --install messenger ./helm -n "$NAMESPACE" --create-namespace --wait --timeout 300s
-          --set backend.image.repository="${CI_REGISTRY_IMAGE}/backend"
-          --set backend.image.tag="${CI_COMMIT_SHA}"
-          --set frontend.image.repository="${CI_REGISTRY_IMAGE}/frontend"
-          --set frontend.image.tag="${CI_COMMIT_SHA}"
-          --set registry.server="${CI_REGISTRY}"
-          --set registry.user="${CI_REGISTRY_USER}"
-          --set registry.password="${CI_REGISTRY_PASSWORD}"
-        kubectl get pods -n "$NAMESPACE"
-        kubectl get svc -n "$NAMESPACE"
-      fi
+    - if [ "${PUSHED:-false}" != "true" ]; then echo "WARNING: registry push not performed; skipping helm deploy."; else helm upgrade --install messenger ./helm -n "$NAMESPACE" --create-namespace --wait --timeout 300s --set backend.image.repository="${CI_REGISTRY_IMAGE}/backend" --set backend.image.tag="${CI_COMMIT_SHA}" --set frontend.image.repository="${CI_REGISTRY_IMAGE}/frontend" --set frontend.image.tag="${CI_COMMIT_SHA}" --set registry.server="${CI_REGISTRY}" --set registry.user="${CI_REGISTRY_USER}" --set registry.password="${CI_REGISTRY_PASSWORD}" && kubectl get pods -n "$NAMESPACE" && kubectl get svc -n "$NAMESPACE"; fi
 
