@@ -1,0 +1,42 @@
+---
+- name: Setup PostgreSQL for messenger
+  hosts: all
+  become: true
+
+  vars:
+    postgres_db: messenger
+    postgres_user: messenger_user
+    postgres_password: "messenger_password"
+
+  tasks:
+    - name: Ensure apt cache is up to date (Debian/Ubuntu)
+      apt:
+        update_cache: yes
+      when: ansible_os_family == "Debian"
+
+    - name: Install PostgreSQL server
+      package:
+        name: postgresql
+        state: present
+
+    - name: Ensure PostgreSQL service is enabled and started
+      service:
+        name: postgresql
+        state: started
+        enabled: true
+
+    - name: Ensure database is present
+      become_user: postgres
+      postgresql_db:
+        name: "{{ postgres_db }}"
+        state: present
+
+    - name: Ensure application user exists
+      become_user: postgres
+      postgresql_user:
+        name: "{{ postgres_user }}"
+        password: "{{ postgres_password }}"
+        db: "{{ postgres_db }}"
+        priv: "ALL"
+        state: present
+

@@ -1,0 +1,29 @@
+stages:
+  - prebuild
+  - build
+  - deploy
+
+variables:
+  DOCKER_HOST: tcp://docker:2375/
+  DOCKER_TLS_CERTDIR: ""
+
+prebuild:
+  stage: prebuild
+  script:
+    - echo "prepare"
+
+build-backend:
+  stage: build
+  image: docker:27.0.3
+  services:
+    - docker:27.0.3-dind
+  script:
+    - echo "building backend image"
+    - docker build -t messenger-backend ./backend
+
+deploy:
+  stage: deploy
+  image: alpine:3.19
+  script:
+    - if command -v kubectl >/dev/null 2>&1; then kubectl apply -n messenger -f k8s/; else echo "deploy"; fi
+

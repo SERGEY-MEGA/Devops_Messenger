@@ -1,0 +1,16 @@
+namespace: messenger
+
+replicaCount: 2
+
+image:
+  repository: messenger-backend
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+service:
+  name: messenger-service
+  type: NodePort
+  port: 80
+  targetPort: 8000
+  nodePort: 30080
+

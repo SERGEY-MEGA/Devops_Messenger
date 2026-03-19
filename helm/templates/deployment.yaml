@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: messenger-backend
+  namespace: {{ .Values.namespace }}
+  labels:
+    app: messenger-backend
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: messenger-backend
+  template:
+    metadata:
+      labels:
+        app: messenger-backend
+    spec:
+      containers:
+        - name: messenger-backend
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8000
+
