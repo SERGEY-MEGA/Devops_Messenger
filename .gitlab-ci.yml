@@ -3,10 +3,6 @@ stages:
   - build
   - deploy
 
-variables:
-  DOCKER_HOST: tcp://docker:2375/
-  DOCKER_TLS_CERTDIR: ""
-
 prebuild:
   stage: prebuild
   tags:
@@ -19,8 +15,6 @@ build-backend:
   tags:
     - docker
   image: docker:latest
-  services:
-    - docker:dind
   script:
     - echo "building backend image"
     - docker build -t messenger-backend -f backend/Dockerfile .
