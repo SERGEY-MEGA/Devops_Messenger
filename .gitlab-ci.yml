@@ -30,21 +30,7 @@ build-images:
     - PUSHED=false
     - docker build -t "messenger-backend:${CI_COMMIT_SHA}" -f backend/Dockerfile backend
     - docker build -t "messenger-frontend:${CI_COMMIT_SHA}" -f frontend/Dockerfile frontend
-    - |
-      if [ -z "${CI_REGISTRY:-}" ] || [ -z "${CI_REGISTRY_IMAGE:-}" ] || [ -z "${CI_REGISTRY_USER:-}" ] || [ -z "${CI_REGISTRY_PASSWORD:-}" ]; then
-        echo "WARNING: CI container registry vars missing -> skip docker login/push."
-      else
-        echo "Attempt docker login to CI_REGISTRY..."
-        if echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"; then
-          docker tag "messenger-backend:${CI_COMMIT_SHA}" "${CI_REGISTRY_IMAGE}/backend:${CI_COMMIT_SHA}"
-          docker tag "messenger-frontend:${CI_COMMIT_SHA}" "${CI_REGISTRY_IMAGE}/frontend:${CI_COMMIT_SHA}"
-          docker push "${CI_REGISTRY_IMAGE}/backend:${CI_COMMIT_SHA}"
-          docker push "${CI_REGISTRY_IMAGE}/frontend:${CI_COMMIT_SHA}"
-          PUSHED=true
-        else
-          echo "WARNING: docker login failed -> skip docker push."
-        fi
-      fi
+    - if [ -z "${CI_REGISTRY:-}" ] || [ -z "${CI_REGISTRY_IMAGE:-}" ] || [ -z "${CI_REGISTRY_USER:-}" ] || [ -z "${CI_REGISTRY_PASSWORD:-}" ]; then echo "WARNING: CI container registry vars missing -> skip docker login/push."; else echo "Attempt docker login to CI_REGISTRY..."; if echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"; then docker tag "messenger-backend:${CI_COMMIT_SHA}" "${CI_REGISTRY_IMAGE}/backend:${CI_COMMIT_SHA}" && docker tag "messenger-frontend:${CI_COMMIT_SHA}" "${CI_REGISTRY_IMAGE}/frontend:${CI_COMMIT_SHA}" && docker push "${CI_REGISTRY_IMAGE}/backend:${CI_COMMIT_SHA}" && docker push "${CI_REGISTRY_IMAGE}/frontend:${CI_COMMIT_SHA}" && PUSHED=true; else echo "WARNING: docker login failed -> skip docker push."; fi; fi
     - echo "PUSHED=${PUSHED}" > push.env
   artifacts:
     when: always
