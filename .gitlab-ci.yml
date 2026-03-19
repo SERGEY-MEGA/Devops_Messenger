@@ -29,35 +29,15 @@ build-images:
     - echo "CI_COMMIT_SHA=$CI_COMMIT_SHA"
     - PUSHED="false"
     - REGISTRY_READY="false"
-    - |
-      if [ -n "${CI_REGISTRY:-}" ] && [ -n "${CI_REGISTRY_IMAGE:-}" ] && [ -n "${CI_REGISTRY_USER:-}" ] && [ -n "${CI_REGISTRY_PASSWORD:-}" ]; then
-        REGISTRY_READY="true"
-      fi
+    - if [ -n "${CI_REGISTRY:-}" ] && [ -n "${CI_REGISTRY_IMAGE:-}" ] && [ -n "${CI_REGISTRY_USER:-}" ] && [ -n "${CI_REGISTRY_PASSWORD:-}" ]; then REGISTRY_READY="true"; fi
     - echo "registry-vars-ready=$REGISTRY_READY"
-    - |
-      if [ "$REGISTRY_READY" = "true" ]; then
-        echo "Attempt docker login to registry..."
-        if echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"; then
-          PUSHED="true"
-        else
-          echo "docker login failed (registry likely unreachable or HTTP-only). Skipping push."
-          echo "docker login error above."
-        fi
-      fi
+    - if [ "$REGISTRY_READY" = "true" ]; then echo "Attempt docker login to registry..."; echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY" && PUSHED="true" || echo "docker login failed (registry likely unreachable or HTTP-only). Skipping push."; fi
     - echo "CI_COMMIT_SHA=$CI_COMMIT_SHA"
     # Backend image
     - docker build -t "messenger-backend:$CI_COMMIT_SHA" -f backend/Dockerfile backend
     # Frontend image
     - docker build -t "messenger-frontend:$CI_COMMIT_SHA" -f frontend/Dockerfile frontend
-    - |
-      if [ "$PUSHED" = "true" ]; then
-        docker tag "messenger-backend:$CI_COMMIT_SHA" "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA"
-        docker push "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA"
-        docker tag "messenger-frontend:$CI_COMMIT_SHA" "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA"
-        docker push "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA"
-      else
-        echo "PUSHED=false -> skipping docker push."
-      fi
+    - if [ "$PUSHED" = "true" ]; then docker tag "messenger-backend:$CI_COMMIT_SHA" "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA" && docker push "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA" && docker tag "messenger-frontend:$CI_COMMIT_SHA" "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA" && docker push "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA"; else echo "PUSHED=false -> skipping docker push."; fi
     - echo "PUSHED=$PUSHED" > push.env
   artifacts:
     when: always
@@ -69,18 +49,13 @@ deploy:
   tags:
     - docker
   image: lachlanevenson/k8s-helm:v3.14.4
-  needs:
-    - job: build-images
-      artifacts: true
+  dependencies:
+    - build-images
   script:
     - PUSHED="false"
-    - '[ -f push.env ] && source push.env || true'
+    - '[ -f push.env ] && . push.env || true'
     - echo "deploy: PUSHED=${PUSHED}"
-    - |
-      if [ "${PUSHED:-false}" != "true" ]; then
-        echo "Registry not available or docker login failed -> skipping helm deploy."
-        exit 0
-      fi
+    - if [ "${PUSHED:-false}" != "true" ]; then echo "Registry not available or docker login failed -> skipping helm deploy."; exit 0; fi
     - helm upgrade --install messenger ./helm -n "$NAMESPACE" --create-namespace --wait --timeout 300s
       --set backend.image.repository="$CI_REGISTRY_IMAGE/backend"
       --set backend.image.tag="$CI_COMMIT_SHA"
