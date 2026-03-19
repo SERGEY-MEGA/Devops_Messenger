@@ -5,6 +5,8 @@ stages:
 
 variables:
   NAMESPACE: "messenger"
+  CI_REGISTRY: "10.23.68.200:10023"
+  CI_REGISTRY_IMAGE: "10.23.68.200:10023/mega/messenger-app"
 
 prebuild:
   stage: prebuild
@@ -19,8 +21,8 @@ build-images:
     - docker
   image: docker:latest
   script:
-    - REGISTRY_HOST="${CI_REGISTRY_IMAGE%%/*}"
-    - echo "$CI_JOB_TOKEN" | docker login -u gitlab-ci-token --password-stdin "$REGISTRY_HOST"
+    - REGISTRY_HOST="$CI_REGISTRY"
+    - echo "$CI_JOB_TOKEN" | docker login --tls-verify=false -u gitlab-ci-token --password-stdin "$REGISTRY_HOST"
     - docker build -t "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA" -f backend/Dockerfile backend
     - docker push "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA"
     - docker build -t "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA" -f frontend/Dockerfile frontend
@@ -32,7 +34,7 @@ deploy:
     - docker
   image: lachlanevenson/k8s-helm:v3.14.4
   script:
-    - helm upgrade --install messenger ./helm -n "$NAMESPACE" --create-namespace --wait --timeout 300s --set backend.image.repository="$CI_REGISTRY_IMAGE/backend" --set backend.image.tag="$CI_COMMIT_SHA" --set frontend.image.repository="$CI_REGISTRY_IMAGE/frontend" --set frontend.image.tag="$CI_COMMIT_SHA" --set registry.server="${CI_REGISTRY_IMAGE%%/*}" --set registry.user="gitlab-ci-token" --set registry.password="$CI_JOB_TOKEN"
+    - helm upgrade --install messenger ./helm -n "$NAMESPACE" --create-namespace --wait --timeout 300s --set backend.image.repository="$CI_REGISTRY_IMAGE/backend" --set backend.image.tag="$CI_COMMIT_SHA" --set frontend.image.repository="$CI_REGISTRY_IMAGE/frontend" --set frontend.image.tag="$CI_COMMIT_SHA" --set registry.server="$CI_REGISTRY" --set registry.user="gitlab-ci-token" --set registry.password="$CI_JOB_TOKEN"
     - kubectl get pods -n "$NAMESPACE"
     - kubectl get svc -n "$NAMESPACE"
 
