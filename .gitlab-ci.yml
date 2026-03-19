@@ -19,14 +19,17 @@ build-images:
   stage: build
   tags:
     - docker
-  image: docker:latest
+  image: gcr.io/kaniko-project/executor:debug
   script:
-    - REGISTRY_HOST="$CI_REGISTRY"
-    - echo "$CI_JOB_TOKEN" | docker login --tls-verify=false -u gitlab-ci-token --password-stdin "$REGISTRY_HOST"
-    - docker build -t "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA" -f backend/Dockerfile backend
-    - docker push "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA"
-    - docker build -t "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA" -f frontend/Dockerfile frontend
-    - docker push "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA"
+    - mkdir -p /kaniko/.docker
+    - AUTH_B64="$(printf 'gitlab-ci-token:%s' \"$CI_JOB_TOKEN\" | base64 | tr -d '\n')"
+    - printf '{"auths":{"%s":{"auth":"%s"}}}' \"$CI_REGISTRY\" \"$AUTH_B64\" > /kaniko/.docker/config.json
+
+    # Backend
+    - /kaniko/executor --insecure --skip-tls-verify --context "$CI_PROJECT_DIR/backend" --dockerfile "$CI_PROJECT_DIR/backend/Dockerfile" --destination "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA"
+
+    # Frontend
+    - /kaniko/executor --insecure --skip-tls-verify --context "$CI_PROJECT_DIR/frontend" --dockerfile "$CI_PROJECT_DIR/frontend/Dockerfile" --destination "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA"
 
 deploy:
   stage: deploy
