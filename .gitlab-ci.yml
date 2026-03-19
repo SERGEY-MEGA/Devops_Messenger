@@ -60,8 +60,9 @@ build-images:
       fi
     - echo "PUSHED=$PUSHED" > push.env
   artifacts:
-    reports:
-      dotenv: push.env
+    when: always
+    paths:
+      - push.env
 
 deploy:
   stage: deploy
@@ -70,8 +71,11 @@ deploy:
   image: lachlanevenson/k8s-helm:v3.14.4
   needs:
     - job: build-images
+      artifacts: true
   script:
-    - echo "deploy: PUSHED=${PUSHED:-false}"
+    - PUSHED="false"
+    - '[ -f push.env ] && source push.env || true'
+    - echo "deploy: PUSHED=${PUSHED}"
     - |
       if [ "${PUSHED:-false}" != "true" ]; then
         echo "Registry not available or docker login failed -> skipping helm deploy."
