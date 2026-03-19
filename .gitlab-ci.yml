@@ -18,6 +18,7 @@ build-images:
   tags:
     - docker
   image: gcr.io/kaniko-project/executor:debug
+  entrypoint: [""]
   script:
     - mkdir -p /kaniko/.docker
     - echo "CI_REGISTRY_IMAGE=$CI_REGISTRY_IMAGE"
