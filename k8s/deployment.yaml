@@ -17,8 +17,31 @@ spec:
     spec:
       containers:
         - name: messenger-backend
-          image: messenger-backend:latest
-          imagePullPolicy: IfNotPresent
+          image: messenger-backend
+          imagePullPolicy: Never
           ports:
             - containerPort: 8000
-
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: messenger-frontend
+  namespace: messenger
+  labels:
+    app: messenger-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: messenger-frontend
+  template:
+    metadata:
+      labels:
+        app: messenger-frontend
+    spec:
+      containers:
+        - name: messenger-frontend
+          image: messenger-frontend
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 3000

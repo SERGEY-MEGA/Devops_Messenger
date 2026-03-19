@@ -8,7 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential && \
     rm -rf /var/lib/apt/lists/*
 
-COPY backend/main.py ./main.py
+COPY main.py ./main.py
 
 RUN pip install --upgrade pip && \
     pip install fastapi uvicorn[standard]
@@ -29,11 +29,10 @@ RUN groupadd -g "${GID}" "${USER}" && \
 
 COPY --from=builder /usr/local/lib/python3.11 /usr/local/lib/python3.11
 COPY --from=builder /usr/local/bin /usr/local/bin
-COPY backend/main.py ./main.py
+COPY main.py ./main.py
 
 USER appuser
 
 EXPOSE 8000
 
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
-

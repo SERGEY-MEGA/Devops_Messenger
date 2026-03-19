@@ -1,6 +1,6 @@
 FROM nginx:1.27-alpine
 
-COPY frontend/index.html /usr/share/nginx/html/index.html
+COPY index.html /usr/share/nginx/html/index.html
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 
-EXPOSE 80
-
+EXPOSE 3000
